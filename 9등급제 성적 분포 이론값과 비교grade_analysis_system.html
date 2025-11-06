@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>9등급제 성적 분포 분석 시스템</title>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- SheetJS for Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- jsPDF for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    
+    <!-- Font for Korean support in PDF -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.95;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            animation: fadeIn 0.5s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .input-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+        
+        @media (max-width: 768px) {
+            .input-group {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .input-wrapper {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .input-wrapper label {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        
+        .input-wrapper input {
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        
+        .input-wrapper input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .upload-area {
+            border: 3px dashed #cbd5e0;
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #f7fafc;
+        }
+        
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #eef2ff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #eef2ff;
+            transform: scale(1.02);
+        }
+        
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            color: #718096;
+        }
+        
+        .upload-text {
+            color: #4a5568;
+            margin-bottom: 10px;
+        }
+        
+        .upload-text strong {
+            color: #2d3748;
+        }
+        
+        .file-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #eef2ff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            justify-content: flex-end;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 15px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+        
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(56, 239, 125, 0.4);
+        }
+        
+        .chart-container {
+            margin: 30px 0;
+            position: relative;
+            height: 400px;
+        }
+        
+        .stats-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 25px 0;
+            font-size: 14px;
+        }
+        
+        .stats-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 12px;
+            text-align: center;
+            font-weight: 600;
+        }
+        
+        .stats-table td {
+            padding: 10px;
+            text-align: center;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .stats-table tr:nth-child(even) {
+            background: #f9fafb;
+        }
+        
+        .stats-table tr:hover {
+            background: #eef2ff;
+        }
+        
+        .summary-box {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            margin-top: 25px;
+        }
+        
+        .summary-box h3 {
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+        }
+        
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .summary-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .summary-item .label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin-bottom: 5px;
+        }
+        
+        .summary-item .value {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+        
+        .summary-item .theory {
+            font-size: 0.85rem;
+            opacity: 0.8;
+            margin-top: 3px;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .alert {
+            padding: 15px 20px;
+            background: #fef2f2;
+            border-left: 4px solid #ef4444;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            color: #991b1b;
+        }
+        
+        .alert-info {
+            background: #eff6ff;
+            border-left-color: #3b82f6;
+            color: #1e40af;
+        }
+        
+        .grade-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+        
+        .positive {
+            color: #dc2626;
+        }
+        
+        .negative {
+            color: #2563eb;
+        }
+        
+        @media print {
+            body {
+                background: white;
+            }
+            .btn-group {
+                display: none;
+            }
+            .upload-area {
+                display: none;
+            }
+            .input-group {
+                display: none;
+            }
+            .card {
+                box-shadow: none;
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 9등급제 성적 분포 분석 시스템</h1>
+            <p>엑셀 파일을 업로드하면 자동으로 성적 분포를 분석합니다</p>
+        </div>
+        
+        <div class="card">
+            <div class="alert alert-info">
+                💡 <strong>사용 방법:</strong> 엑셀 파일의 각 시트는 학년/반별로 구분되며, 데이터는 1.xxx = 1등급, 2.xxx = 2등급 형식으로 입력해주세요.
+            </div>
+            
+            <div class="input-group">
+                <div class="input-wrapper">
+                    <label for="schoolName">학교명</label>
+                    <input type="text" id="schoolName" placeholder="예: 인창고등학교">
+                </div>
+                <div class="input-wrapper">
+                    <label for="schoolYear">학년도</label>
+                    <input type="number" id="schoolYear" placeholder="예: 2025" value="2025">
+                </div>
+            </div>
+            
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📁</div>
+                <div class="upload-text">
+                    <strong>클릭하거나 파일을 드래그하세요</strong>
+                </div>
+                <div style="color: #718096; font-size: 14px;">Excel 파일 (.xlsx, .xls, .csv)</div>
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display: none;">
+            </div>
+            
+            <div id="fileInfo" style="display: none;"></div>
+        </div>
+        
+        <div id="loadingDiv" class="card" style="display: none;">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>분석 중입니다...</p>
+            </div>
+        </div>
+        
+        <div id="resultsContainer"></div>
+    </div>
+    
+    <script>
+        // 전역 변수
+        let analysisResults = {};
+        let charts = [];
+        const theoreticalRatios = [4, 7, 12, 17, 20, 17, 12, 7, 4];
+        
+        // 초기화
+        document.addEventListener('DOMContentLoaded', function() {
+            setupEventListeners();
+        });
+        
+        function setupEventListeners() {
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('fileInput');
+            
+            uploadArea.addEventListener('click', () => fileInput.click());
+            
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+            
+            uploadArea.addEventListener('dragleave', () => {
+                uploadArea.classList.remove('dragover');
+            });
+            
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    handleFile(files[0]);
+                }
+            });
+            
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFile(e.target.files[0]);
+                }
+            });
+        }
+        
+        function handleFile(file) {
+            const fileName = file.name;
+            const fileInfo = document.getElementById('fileInfo');
+            fileInfo.innerHTML = `
+                <div class="file-info">
+                    <span>📎</span>
+                    <strong>${fileName}</strong>
+                    <span style="color: #718096; font-size: 14px;">(${(file.size / 1024).toFixed(2)} KB)</span>
+                </div>
+            `;
+            fileInfo.style.display = 'block';
+            
+            document.getElementById('loadingDiv').style.display = 'block';
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                processWorkbook(workbook);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        
+        function processWorkbook(workbook) {
+            analysisResults = {};
+            
+            workbook.SheetNames.forEach(sheetName => {
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                
+                const scores = [];
+                jsonData.forEach(row => {
+                    if (Array.isArray(row)) {
+                        row.forEach(cell => {
+                            if (typeof cell === 'number' && cell >= 1 && cell <= 9) {
+                                scores.push(cell);
+                            }
+                        });
+                    }
+                });
+                
+                if (scores.length > 0) {
+                    analysisResults[sheetName] = analyzeGrades(scores);
+                }
+            });
+            
+            document.getElementById('loadingDiv').style.display = 'none';
+            displayResults();
+        }
+        
+        function analyzeGrades(scores) {
+            const gradeCount = new Array(9).fill(0);
+            const gradeRanges = {};
+            
+            scores.forEach(score => {
+                const grade = Math.floor(score);
+                if (grade >= 1 && grade <= 9) {
+                    gradeCount[grade - 1]++;
+                    
+                    if (!gradeRanges[grade]) {
+                        gradeRanges[grade] = { min: score, max: score };
+                    } else {
+                        gradeRanges[grade].min = Math.min(gradeRanges[grade].min, score);
+                        gradeRanges[grade].max = Math.max(gradeRanges[grade].max, score);
+                    }
+                }
+            });
+            
+            const total = scores.length;
+            const gradeData = [];
+            
+            for (let i = 0; i < 9; i++) {
+                const grade = i + 1;
+                const count = gradeCount[i];
+                const actualRatio = ((count / total) * 100).toFixed(1);
+                const theoreticalCount = Math.round(total * theoreticalRatios[i] / 100);
+                const theoreticalRatio = theoreticalRatios[i];
+                
+                gradeData.push({
+                    grade: grade,
+                    actual: count,
+                    actualRatio: parseFloat(actualRatio),
+                    theoretical: theoreticalCount,
+                    theoreticalRatio: theoreticalRatio,
+                    difference: (parseFloat(actualRatio) - theoreticalRatio).toFixed(1),
+                    range: gradeRanges[grade] 
+                        ? `${gradeRanges[grade].min.toFixed(3)} ~ ${gradeRanges[grade].max.toFixed(3)}`
+                        : '-'
+                });
+            }
+            
+            const top = gradeCount[0] + gradeCount[1] + gradeCount[2];
+            const middle = gradeCount[3] + gradeCount[4] + gradeCount[5];
+            const bottom = gradeCount[6] + gradeCount[7] + gradeCount[8];
+            
+            return {
+                total,
+                gradeData,
+                distribution: {
+                    top: { count: top, ratio: ((top / total) * 100).toFixed(1) },
+                    middle: { count: middle, ratio: ((middle / total) * 100).toFixed(1) },
+                    bottom: { count: bottom, ratio: ((bottom / total) * 100).toFixed(1) }
+                }
+            };
+        }
+        
+        function displayResults() {
+            const container = document.getElementById('resultsContainer');
+            container.innerHTML = '';
+            
+            // 버튼 그룹 추가
+            const btnGroup = document.createElement('div');
+            btnGroup.className = 'btn-group';
+            btnGroup.innerHTML = `
+                <button class="btn btn-success" onclick="downloadExcel()">
+                    <span>📥</span> Excel 다운로드
+                </button>
+                <button class="btn btn-primary" onclick="downloadPDF()">
+                    <span>📄</span> PDF 다운로드
+                </button>
+            `;
+            container.appendChild(btnGroup);
+            
+            // 차트 배열 초기화
+            charts = [];
+            
+            Object.keys(analysisResults).forEach((sheetName, index) => {
+                const data = analysisResults[sheetName];
+                const card = document.createElement('div');
+                card.className = 'card';
+                
+                const schoolName = document.getElementById('schoolName').value || '학교';
+                const schoolYear = document.getElementById('schoolYear').value || new Date().getFullYear();
+                
+                card.innerHTML = `
+                    <h2 style="margin-bottom: 10px; color: #2d3748;">
+                        ${schoolYear}학년도 ${schoolName} ${sheetName} 성적 분포
+                    </h2>
+                    <p style="color: #718096; margin-bottom: 20px;">총 ${data.total}명</p>
+                    
+                    <div class="chart-container">
+                        <canvas id="chart-${index}"></canvas>
+                    </div>
+                    
+                    <table class="stats-table">
+                        <thead>
+                            <tr>
+                                <th>등급</th>
+                                <th>인원수</th>
+                                <th>실제 비율</th>
+                                <th>이론 비율</th>
+                                <th>차이</th>
+                                <th>점수 범위</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${data.gradeData.map(g => `
+                                <tr>
+                                    <td><strong>${g.grade}등급</strong></td>
+                                    <td>${g.actual}명</td>
+                                    <td>${g.actualRatio}%</td>
+                                    <td>${g.theoreticalRatio}%</td>
+                                    <td class="${parseFloat(g.difference) > 0 ? 'positive' : 'negative'}">
+                                        ${parseFloat(g.difference) > 0 ? '+' : ''}${g.difference}%
+                                    </td>
+                                    <td>${g.range}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                    
+                    <div class="summary-box">
+                        <h3>📌 분석 요약</h3>
+                        <div class="summary-grid">
+                            <div class="summary-item">
+                                <div class="label">상위권 (1-3등급)</div>
+                                <div class="value">${data.distribution.top.count}명 (${data.distribution.top.ratio}%)</div>
+                                <div class="theory">이론: 23%</div>
+                            </div>
+                            <div class="summary-item">
+                                <div class="label">중위권 (4-6등급)</div>
+                                <div class="value">${data.distribution.middle.count}명 (${data.distribution.middle.ratio}%)</div>
+                                <div class="theory">이론: 54%</div>
+                            </div>
+                            <div class="summary-item">
+                                <div class="label">하위권 (7-9등급)</div>
+                                <div class="value">${data.distribution.bottom.count}명 (${data.distribution.bottom.ratio}%)</div>
+                                <div class="theory">이론: 23%</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                container.appendChild(card);
+                
+                // 차트 생성
+                setTimeout(() => {
+                    createChart(`chart-${index}`, data.gradeData);
+                }, 100);
+            });
+        }
+        
+        function createChart(canvasId, gradeData) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            const chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: gradeData.map(g => `${g.grade}등급`),
+                    datasets: [{
+                        label: '실제 인원',
+                        data: gradeData.map(g => g.actual),
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2
+                    }, {
+                        label: '이론적 인원',
+                        data: gradeData.map(g => g.theoretical),
+                        backgroundColor: 'rgba(245, 87, 108, 0.7)',
+                        borderColor: 'rgba(245, 87, 108, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                        },
+                        tooltip: {
+                            callbacks: {
+                                afterLabel: function(context) {
+                                    const total = gradeData.reduce((sum, g) => sum + (context.datasetIndex === 0 ? g.actual : g.theoretical), 0);
+                                    const percentage = ((context.parsed.y / total) * 100).toFixed(1);
+                                    return `비율: ${percentage}%`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: '학생 수'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '등급'
+                            }
+                        }
+                    }
+                }
+            });
+            charts.push(chart);
+        }
+        
+        function downloadExcel() {
+            const wb = XLSX.utils.book_new();
+            const schoolName = document.getElementById('schoolName').value || '학교';
+            const schoolYear = document.getElementById('schoolYear').value || new Date().getFullYear();
+            
+            Object.keys(analysisResults).forEach(sheetName => {
+                const data = analysisResults[sheetName];
+                const wsData = [
+                    [`${schoolYear}학년도 ${schoolName} ${sheetName} 성적 분포 분석`],
+                    [],
+                    ['등급', '인원수', '실제 비율(%)', '이론적 인원수', '이론적 비율(%)', '차이(%)', '점수 범위'],
+                    ...data.gradeData.map(g => [
+                        `${g.grade}등급`,
+                        g.actual,
+                        g.actualRatio,
+                        g.theoretical,
+                        g.theoreticalRatio,
+                        parseFloat(g.difference),
+                        g.range
+                    ]),
+                    [],
+                    ['구분', '인원', '비율', '이론'],
+                    ['상위권(1-3등급)', data.distribution.top.count, `${data.distribution.top.ratio}%`, '23%'],
+                    ['중위권(4-6등급)', data.distribution.middle.count, `${data.distribution.middle.ratio}%`, '54%'],
+                    ['하위권(7-9등급)', data.distribution.bottom.count, `${data.distribution.bottom.ratio}%`, '23%']
+                ];
+                
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                XLSX.utils.book_append_sheet(wb, ws, `${sheetName}_분석`);
+            });
+            
+            XLSX.writeFile(wb, `성적분석_${schoolYear}_${schoolName}.xlsx`);
+        }
+        
+        function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('l', 'mm', 'a4');
+            
+            const schoolName = document.getElementById('schoolName').value || '학교';
+            const schoolYear = document.getElementById('schoolYear').value || new Date().getFullYear();
+            
+            let yPosition = 20;
+            
+            Object.keys(analysisResults).forEach((sheetName, index) => {
+                if (index > 0) {
+                    doc.addPage();
+                    yPosition = 20;
+                }
+                
+                const data = analysisResults[sheetName];
+                
+                // 제목
+                doc.setFontSize(16);
+                doc.text(`${schoolYear} ${schoolName} ${sheetName} Grade Distribution Analysis`, 148, yPosition, { align: 'center' });
+                yPosition += 15;
+                
+                // 테이블 데이터 준비
+                const tableData = data.gradeData.map(g => [
+                    `${g.grade}`,
+                    `${g.actual}`,
+                    `${g.actualRatio}%`,
+                    `${g.theoretical}`,
+                    `${g.theoreticalRatio}%`,
+                    `${parseFloat(g.difference) > 0 ? '+' : ''}${g.difference}%`,
+                    g.range
+                ]);
+                
+                // 테이블 생성
+                doc.autoTable({
+                    startY: yPosition,
+                    head: [['Grade', 'Count', 'Actual %', 'Theoretical', 'Theory %', 'Difference', 'Range']],
+                    body: tableData,
+                    theme: 'grid',
+                    headStyles: { fillColor: [102, 126, 234] },
+                    columnStyles: {
+                        0: { halign: 'center' },
+                        1: { halign: 'center' },
+                        2: { halign: 'center' },
+                        3: { halign: 'center' },
+                        4: { halign: 'center' },
+                        5: { halign: 'center' },
+                        6: { halign: 'center' }
+                    }
+                });
+                
+                yPosition = doc.lastAutoTable.finalY + 10;
+                
+                // 요약 정보
+                doc.setFontSize(12);
+                doc.text(`Summary: Total ${data.total} students`, 20, yPosition);
+                yPosition += 8;
+                doc.text(`Top (1-3): ${data.distribution.top.count} (${data.distribution.top.ratio}%) - Theory: 23%`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Middle (4-6): ${data.distribution.middle.count} (${data.distribution.middle.ratio}%) - Theory: 54%`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Bottom (7-9): ${data.distribution.bottom.count} (${data.distribution.bottom.ratio}%) - Theory: 23%`, 20, yPosition);
+            });
+            
+            doc.save(`grade_analysis_${schoolYear}_${schoolName}.pdf`);
+        }
+    </script>
+</body>
+</html>
